@@ -66,6 +66,7 @@ const MAP_PICK_RADIUS_METERS = MAP_PICK_RADIUS_KM * 1000;
 const SEARCH_PAGE_SIZE = 20;
 const VNPAY_AUTO_CANCEL_MS = 10 * 60 * 1000;
 const REVERSE_GEOCODE_ENDPOINT = 'https://nominatim.openstreetmap.org/reverse';
+const SHOW_STANDALONE_MESSAGES_TAB = false;
 const RATING_LABELS = {
   1: 'Rất tệ',
   2: 'Chưa ổn',
@@ -196,6 +197,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
     getRealtimeNotificationFeed().filter((item) => item?.read !== true).length
   );
   const chatRealtimeRef = useRef(null);
+  const chatPollingRef = useRef(null);
   const chatMessagesScrollRef = useRef(null);
   const [bookingSuccessModal, setBookingSuccessModal] = useState({ visible: false, title: '', message: '' });
   const [showCancelBookingConfirmModal, setShowCancelBookingConfirmModal] = useState(false);
@@ -481,8 +483,12 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
     }
 
     if (['home', 'myTrips', 'messages', 'notifications', 'account'].includes(incomingTab)) {
-      setActiveFooterTab(incomingTab);
-      if (incomingTab === 'messages') {
+      if (incomingTab === 'messages' && !SHOW_STANDALONE_MESSAGES_TAB) {
+        setActiveFooterTab('myTrips');
+      } else {
+        setActiveFooterTab(incomingTab);
+      }
+      if (incomingTab === 'messages' && SHOW_STANDALONE_MESSAGES_TAB) {
         setMessageView('drivers');
       }
     }
@@ -738,6 +744,30 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
     }
   };
   const filteredMyTrips = bookings.filter((b) => bookingMatchesFilter(b, myTripsFilter));
+  const sortedFilteredMyTrips = useMemo(() => {
+    const rows = Array.isArray(filteredMyTrips) ? [...filteredMyTrips] : [];
+
+    const rank = (booking) => {
+      const status = String(booking?.status || '').toLowerCase();
+      return (status === 'completed' || status === 'cancelled') ? 1 : 0;
+    };
+
+    const toMillis = (booking) => {
+      const raw = booking?.departureTime || booking?.createdAt || booking?.updatedAt;
+      const dt = raw ? new Date(raw) : null;
+      return dt && !Number.isNaN(dt.getTime()) ? dt.getTime() : 0;
+    };
+
+    rows.sort((a, b) => {
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) {
+        return rankDiff;
+      }
+      return toMillis(b) - toMillis(a);
+    });
+
+    return rows;
+  }, [filteredMyTrips]);
   const totalSpent = bookings.reduce((sum, b) => sum + Number(b.price || 0), 0);
   const profileCompletion = Math.min(100, (profileUser?.email ? 35 : 0) + (bookings.length > 0 ? 35 : 0) + (completedBookings.length > 0 ? 30 : 0));
   const membershipLevel = totalSpent >= 2000000 ? 'RideUp Gold' : totalSpent >= 700000 ? 'RideUp Silver' : 'RideUp Basic';
@@ -1609,8 +1639,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
   };
 
   const openMessages = () => {
-    setActiveFooterTab('messages');
-    setMessageView('drivers');
+    goMyTrips();
   };
 
   const openSupportCenter = () => {
@@ -1775,8 +1804,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
 
   const openSupportChat = () => {
     setShowSupportCenter(false);
-    setActiveFooterTab('messages');
-    setMessageView('assistant');
+    goMyTrips();
   };
 
   const callSupportHotline = async () => {
@@ -1804,6 +1832,28 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
   const stopChatRealtime = () => {
     chatRealtimeRef.current?.disconnect?.();
     chatRealtimeRef.current = null;
+  };
+
+  const stopChatPolling = () => {
+    if (chatPollingRef.current) {
+      clearInterval(chatPollingRef.current);
+      chatPollingRef.current = null;
+    }
+  };
+
+  const startChatPolling = (threadId) => {
+    if (!threadId) return;
+
+    stopChatPolling();
+    chatPollingRef.current = setInterval(async () => {
+      try {
+        const messages = await getChatMessages(threadId, 100);
+        setChatMessages(Array.isArray(messages) ? messages.map(normalizeCustomerMessage) : []);
+        await markChatThreadRead(threadId).catch(() => { });
+      } catch {
+        // Ignore transient polling failures and retry at next tick.
+      }
+    }, 4000);
   };
 
   const startChatRealtime = (threadId) => {
@@ -1835,6 +1885,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
       setChatMessages(Array.isArray(messages) ? messages.map(normalizeCustomerMessage) : []);
       setChatDraft('');
       startChatRealtime(thread.id);
+      startChatPolling(thread.id);
       markChatThreadRead(thread.id).catch(() => { });
       setChatThreads((prev) => {
         const next = (Array.isArray(prev) ? prev : []).map((item) => (
@@ -1870,6 +1921,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
       setChatMessages(Array.isArray(messages) ? messages.map(normalizeCustomerMessage) : []);
       setChatDraft('');
       startChatRealtime(thread.id);
+      startChatPolling(thread.id);
       markChatThreadRead(thread.id).catch(() => { });
       setChatThreads((prev) => {
         const next = (Array.isArray(prev) ? prev : []).map((item) => (
@@ -1896,6 +1948,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
 
   const closeChatModal = () => {
     stopChatRealtime();
+    stopChatPolling();
     setChatVisible(false);
     setChatDraft('');
     setChatThread(null);
@@ -2106,8 +2159,28 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
   };
 
   useEffect(() => {
+    const threadId = chatThread?.id;
+    if (!chatVisible || !threadId) {
+      return undefined;
+    }
+
+    const ticker = setInterval(() => {
+      getMyChatThreads()
+        .then((threads) => {
+          const rows = Array.isArray(threads) ? threads : [];
+          setChatThreads(rows);
+          updateChatUnreadThreadsCountFromThreads(rows);
+        })
+        .catch(() => { });
+    }, 4000);
+
+    return () => clearInterval(ticker);
+  }, [chatThread?.id, chatVisible]);
+
+  useEffect(() => {
     return () => {
       stopChatRealtime();
+      stopChatPolling();
     };
   }, []);
 
@@ -2498,9 +2571,9 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
             </ScrollView>
           </View>
 
-          {filteredMyTrips.length > 0 && (
+          {sortedFilteredMyTrips.length > 0 && (
             <View style={[styles.section, { paddingHorizontal: horizontalGutter, marginTop: sectionTopGap }]}>
-              {filteredMyTrips.map((booking) => (
+              {sortedFilteredMyTrips.map((booking) => (
                 <BookingCard
                   key={booking.id}
                   booking={booking}
@@ -2516,7 +2589,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
             </View>
           )}
 
-          {filteredMyTrips.length === 0 && (
+          {sortedFilteredMyTrips.length === 0 && (
             <View style={[styles.section, { paddingHorizontal: horizontalGutter, marginTop: sectionTopGap }]}>
               <View style={styles.emptyState}>
                 <Ionicons name="car-outline" size={22} color="#94A3B8" />
@@ -2653,7 +2726,7 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
         </ScrollView>
       )}
 
-      {activeFooterTab === 'messages' && (
+      {SHOW_STANDALONE_MESSAGES_TAB && activeFooterTab === 'messages' && (
         <ScrollView
           style={styles.container}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}
@@ -2846,17 +2919,19 @@ const CustomerHomeScreen = ({ user, onLogout, navigation, route }) => {
           <Text numberOfLines={1} style={[styles.footerText, { fontSize: isSmallPhone ? 9 : 10 }, activeFooterTab === 'myTrips' && styles.footerTextActive]}>Chuyến của tôi</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity
-          style={[styles.footerItem, activeFooterTab === 'messages' && styles.footerItemActive]}
-          onPress={openMessages}
-          activeOpacity={0.9}
-        >
-          <View style={styles.footerIconWrap}>
-            <Ionicons name={activeFooterTab === 'messages' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'} size={isSmallPhone ? 18 : 20} color={activeFooterTab === 'messages' ? '#00B14F' : '#64748B'} />
-            {unreadChatCount > 0 && activeFooterTab !== 'messages' && <View style={styles.footerBadgeDot} />}
-          </View>
-          <Text numberOfLines={1} style={[styles.footerText, { fontSize: isSmallPhone ? 9 : 10 }, activeFooterTab === 'messages' && styles.footerTextActive]}>Tin nhắn</Text>
-        </TouchableOpacity>
+        {SHOW_STANDALONE_MESSAGES_TAB && (
+          <TouchableOpacity
+            style={[styles.footerItem, activeFooterTab === 'messages' && styles.footerItemActive]}
+            onPress={openMessages}
+            activeOpacity={0.9}
+          >
+            <View style={styles.footerIconWrap}>
+              <Ionicons name={activeFooterTab === 'messages' ? 'chatbubble-ellipses' : 'chatbubble-ellipses-outline'} size={isSmallPhone ? 18 : 20} color={activeFooterTab === 'messages' ? '#00B14F' : '#64748B'} />
+              {unreadChatCount > 0 && activeFooterTab !== 'messages' && <View style={styles.footerBadgeDot} />}
+            </View>
+            <Text numberOfLines={1} style={[styles.footerText, { fontSize: isSmallPhone ? 9 : 10 }, activeFooterTab === 'messages' && styles.footerTextActive]}>Tin nhắn</Text>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           style={[styles.footerItem, activeFooterTab === 'notifications' && styles.footerItemActive]}

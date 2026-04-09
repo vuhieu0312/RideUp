@@ -13,7 +13,11 @@ public interface ChatThreadRepository extends MongoRepository<ChatThreadDocument
 
 	List<ChatThreadDocument> findByCustomerUserIdAndStatusOrderByLastMessageAtDesc(String customerUserId, ChatThreadStatus status);
 
+	List<ChatThreadDocument> findByCustomerUserIdAndStatusInOrderByLastMessageAtDesc(String customerUserId, List<ChatThreadStatus> statuses);
+
 	List<ChatThreadDocument> findByDriverUserIdAndStatusOrderByLastMessageAtDesc(String driverUserId, ChatThreadStatus status);
+
+	List<ChatThreadDocument> findByDriverUserIdAndStatusInOrderByLastMessageAtDesc(String driverUserId, List<ChatThreadStatus> statuses);
 
 	@Query(value = "{ '$or': [ {'customerUserId': ?0}, {'driverUserId': ?0} ], 'status': { '$in': ?1 } }", sort = "{ 'lastMessageAt': -1 }")
 	List<ChatThreadDocument> findByParticipantAndStatuses(String userId, List<ChatThreadStatus> statuses);

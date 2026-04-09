@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet,
   ActivityIndicator, ScrollView, RefreshControl,
@@ -343,6 +343,27 @@ const AllTripsScreen = ({ navigation }) => {
   const filtered = activeTab === 'all'
     ? trips
     : trips.filter(t => t.status === activeTab);
+  const sortedFiltered = useMemo(() => {
+    const rows = Array.isArray(filtered) ? [...filtered] : [];
+
+    const rank = (trip) => {
+      const status = String(trip?.status || '').toLowerCase();
+      return (status === 'completed' || status === 'cancelled') ? 1 : 0;
+    };
+
+    rows.sort((a, b) => {
+      const rankDiff = rank(a) - rank(b);
+      if (rankDiff !== 0) {
+        return rankDiff;
+      }
+
+      const aTime = parseTripDeparture(a)?.getTime?.() || 0;
+      const bTime = parseTripDeparture(b)?.getTime?.() || 0;
+      return bTime - aTime;
+    });
+
+    return rows;
+  }, [filtered]);
   const isInitialLoading = loading && !refreshing && trips.length === 0;
 
   const getTabCount = useCallback((tabKey) => {
@@ -357,7 +378,7 @@ const AllTripsScreen = ({ navigation }) => {
     requestAnimationFrame(() => {
       listScrollRef.current?.scrollTo?.({ x: 0, y: 0, animated: false });
     });
-  }, [activeTab, filtered.length]);
+  }, [activeTab, sortedFiltered.length]);
 
   return (
     <View style={styles.container}>
@@ -431,7 +452,7 @@ const AllTripsScreen = ({ navigation }) => {
         }
         contentContainerStyle={[
           styles.list,
-          filtered.length === 0 && styles.listEmptyState,
+          sortedFiltered.length === 0 && styles.listEmptyState,
         ]}
       >
         {isInitialLoading ? (
@@ -440,7 +461,7 @@ const AllTripsScreen = ({ navigation }) => {
             <TripCardSkeleton />
             <TripCardSkeleton />
           </>
-        ) : filtered.length === 0 ? (
+        ) : sortedFiltered.length === 0 ? (
           <View style={styles.emptyBox}>
             <Ionicons name="calendar-clear-outline" size={42} color="#94A3B8" style={styles.emptyIcon} />
             <Text style={styles.emptyText}>
@@ -462,7 +483,7 @@ const AllTripsScreen = ({ navigation }) => {
             )}
           </View>
         ) : (
-          filtered.map((item) => (
+          sortedFiltered.map((item) => (
             <TripCard
               key={String(item.id)}
               trip={item}

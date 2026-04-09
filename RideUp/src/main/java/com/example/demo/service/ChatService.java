@@ -37,6 +37,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 @Service
@@ -103,15 +104,13 @@ public class ChatService {
         }
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public List<ChatThreadResponse> getMyThreads() {
         User currentUser = userService.getCurrentUser();
         String userId = currentUser.getId();
 
-        List<ChatThreadDocument> threads = chatThreadRepository.findByParticipantAndStatuses(
-            userId,
-            List.of(ChatThreadStatus.ACTIVE, ChatThreadStatus.CLOSED)
-        );
+        List<ChatThreadStatus> targetStatuses = List.of(ChatThreadStatus.ACTIVE, ChatThreadStatus.CLOSED);
+        List<ChatThreadDocument> threads = loadParticipantThreads(currentUser, targetStatuses);
 
         if (threads.isEmpty()) {
             return List.of();
@@ -137,19 +136,14 @@ public class ChatService {
             return List.of();
         }
 
-        List<ChatThreadDocument> normalizedThreads = uniqueThreads.stream()
+        return uniqueThreads.stream()
             .filter(thread -> bookingById.containsKey(thread.getBookingId()))
             .map(thread -> {
                 Booking booking = bookingById.get(thread.getBookingId());
-                if (thread.getStatus() == ChatThreadStatus.ACTIVE && !isChatAllowed(booking)) {
-                    closeThread(thread, "Trip ended");
-                }
-                return thread;
+                ChatThreadStatus effectiveStatus = resolveEffectiveThreadStatus(thread, booking);
+                return toThreadResponse(thread, userId, booking, effectiveStatus);
             })
-            .collect(Collectors.toList());
-
-        return normalizedThreads.stream()
-            .map(thread -> toThreadResponse(thread, userId, bookingById.get(thread.getBookingId())))
+            .sorted(Comparator.comparing(ChatThreadResponse::getLastMessageAt, Comparator.nullsLast(Comparator.reverseOrder())))
             .collect(Collectors.toList());
     }
 
@@ -384,10 +378,50 @@ public class ChatService {
         chatThreadRepository.save(thread);
     }
 
-        private ChatThreadResponse toThreadResponse(ChatThreadDocument thread, String currentUserId, Booking booking) {
+    private List<ChatThreadDocument> loadParticipantThreads(User currentUser, List<ChatThreadStatus> statuses) {
+        Set<Role> roles = currentUser.getRoles();
+
+        if (roles != null && roles.contains(Role.CUSTOMER) && (roles.size() == 1 || !roles.contains(Role.DRIVER))) {
+            return chatThreadRepository.findByCustomerUserIdAndStatusInOrderByLastMessageAtDesc(currentUser.getId(), statuses);
+        }
+
+        if (roles != null && roles.contains(Role.DRIVER) && (roles.size() == 1 || !roles.contains(Role.CUSTOMER))) {
+            return chatThreadRepository.findByDriverUserIdAndStatusInOrderByLastMessageAtDesc(currentUser.getId(), statuses);
+        }
+
+        List<ChatThreadDocument> combined = new ArrayList<>();
+        combined.addAll(chatThreadRepository.findByCustomerUserIdAndStatusInOrderByLastMessageAtDesc(currentUser.getId(), statuses));
+        combined.addAll(chatThreadRepository.findByDriverUserIdAndStatusInOrderByLastMessageAtDesc(currentUser.getId(), statuses));
+        return combined;
+    }
+
+    private ChatThreadStatus resolveEffectiveThreadStatus(ChatThreadDocument thread, Booking booking) {
+        if (thread.getStatus() != ChatThreadStatus.ACTIVE) {
+            return thread.getStatus();
+        }
+        return isChatAllowed(booking) ? ChatThreadStatus.ACTIVE : ChatThreadStatus.CLOSED;
+    }
+
+    private ChatThreadResponse toThreadResponse(ChatThreadDocument thread, String currentUserId, Booking booking) {
+        return toThreadResponse(thread, currentUserId, booking, thread.getStatus());
+    }
+
+    private ChatThreadResponse toThreadResponse(
+        ChatThreadDocument thread,
+        String currentUserId,
+        Booking booking,
+        ChatThreadStatus effectiveStatus
+    ) {
         int myUnread = Objects.equals(thread.getCustomerUserId(), currentUserId)
                 ? safeInt(thread.getCustomerUnreadCount())
                 : safeInt(thread.getDriverUnreadCount());
+
+        LocalDateTime effectiveAllowedUntil = thread.getChatAllowedUntil();
+        if (effectiveStatus == ChatThreadStatus.CLOSED
+                && thread.getStatus() == ChatThreadStatus.ACTIVE
+                && effectiveAllowedUntil == null) {
+            effectiveAllowedUntil = LocalDateTime.now();
+        }
 
         return ChatThreadResponse.builder()
                 .id(thread.getId())
@@ -396,9 +430,9 @@ public class ChatService {
             .chatTitle(buildChatTitle(booking, currentUserId))
                 .customerUserId(thread.getCustomerUserId())
                 .driverUserId(thread.getDriverUserId())
-                .status(thread.getStatus())
+                .status(effectiveStatus)
                 .chatAllowedFrom(thread.getChatAllowedFrom())
-                .chatAllowedUntil(thread.getChatAllowedUntil())
+                .chatAllowedUntil(effectiveAllowedUntil)
                 .lastMessageAt(thread.getLastMessageAt())
                 .lastMessagePreview(thread.getLastMessagePreview())
                 .customerUnreadCount(safeInt(thread.getCustomerUnreadCount()))

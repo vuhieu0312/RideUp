@@ -33,7 +33,6 @@ import CreateTripScreen from './src/screens/driver/CreateTripScreen';
 import AllTripsScreen from './src/screens/driver/AllTripsScreen';
 import DriverProfileScreen from './src/screens/driver/DriverProfileScreen';
 import TripDetailScreen from './src/screens/driver/TripDetailScreen';
-import DriverMessagesScreen from './src/screens/driver/DriverMessagesScreen';
 import NotificationCenterScreen from './src/screens/common/NotificationCenterScreen';
 import LoginTransitionOverlay from './src/components/LoginTransitionOverlay';
 import DriverBottomNav, { DRIVER_MAIN_ROUTE } from './src/components/DriverBottomNav';
@@ -288,7 +287,6 @@ export default function App() {
         {(props) => <DriverHomeScreen {...props} user={user} onLogout={handleLogout} />}
       </DriverTab.Screen>
       <DriverTab.Screen name="AllTrips" component={AllTripsScreen} />
-      <DriverTab.Screen name="DriverMessages" component={DriverMessagesScreen} />
       <DriverTab.Screen name="NotificationCenter">
         {(props) => <NotificationCenterScreen {...props} role="DRIVER" hideFooter />}
       </DriverTab.Screen>

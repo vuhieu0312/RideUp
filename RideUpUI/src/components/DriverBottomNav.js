@@ -2,11 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
-  getMyChatThreads,
   getRealtimeNotificationFeed,
   onRealtimeNotificationFeedChange,
-  getChatUnreadThreadsCount,
-  onChatUnreadThreadsCountChange,
 } from '../services/api';
 
 export const DRIVER_BOTTOM_NAV_INSET = 116;
@@ -15,7 +12,6 @@ export const DRIVER_MAIN_ROUTE = 'DriverMain';
 const ITEMS = [
   { key: 'home', label: 'Trang chủ', icon: 'home-outline', iconActive: 'home', screen: 'DriverHome' },
   { key: 'trips', label: 'Chuyến xe', icon: 'car-outline', iconActive: 'car', screen: 'AllTrips' },
-  { key: 'messages', label: 'Tin nhắn', icon: 'chatbubble-ellipses-outline', iconActive: 'chatbubble-ellipses', screen: 'DriverMessages' },
   { key: 'notifications', label: 'Thông báo', icon: 'notifications-outline', iconActive: 'notifications', screen: 'NotificationCenter' },
   { key: 'profile', label: 'Tài khoản', icon: 'person-outline', iconActive: 'person', screen: 'DriverProfile' },
 ];
@@ -23,27 +19,14 @@ const ITEMS = [
 const routeKeyByName = {
   DriverHome: 'home',
   AllTrips: 'trips',
-  DriverMessages: 'messages',
   NotificationCenter: 'notifications',
   DriverProfile: 'profile',
 };
 
 const DriverBottomNav = ({ navigation, activeKey, state }) => {
-  const [unreadMessagesCount, setUnreadMessagesCount] = useState(getChatUnreadThreadsCount());
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(
     getRealtimeNotificationFeed().filter((item) => item?.read !== true).length
   );
-
-  useEffect(() => {
-    const unsubscribe = onChatUnreadThreadsCountChange((count) => {
-      setUnreadMessagesCount(Number(count || 0));
-    });
-    return unsubscribe;
-  }, []);
-
-  useEffect(() => {
-    getMyChatThreads().catch(() => { });
-  }, [activeKey]);
 
   useEffect(() => {
     const unsubscribe = onRealtimeNotificationFeedChange((next) => {
@@ -54,9 +37,8 @@ const DriverBottomNav = ({ navigation, activeKey, state }) => {
   }, []);
 
   const badgeByKey = useMemo(() => ({
-    messages: unreadMessagesCount,
     notifications: unreadNotificationCount,
-  }), [unreadMessagesCount, unreadNotificationCount]);
+  }), [unreadNotificationCount]);
 
   const activeRouteName = state?.routes?.[state?.index]?.name;
   const activeKeyFromState = routeKeyByName[activeRouteName] || null;

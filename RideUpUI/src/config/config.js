@@ -1,6 +1,7 @@
 // Cấu hình chung cho ứng dụng RideUp
 
 import Constants from 'expo-constants';
+import { Platform } from 'react-native';
 
 // ========================================
 // CẤU HÌNH API
@@ -35,8 +36,39 @@ const EXPO_AUTO_BASE_URL = EXPO_HOSTNAME && EXPO_HOSTNAME !== 'localhost' && EXP
 const WEB_LOCAL_BASE_URL = 'http://localhost:8080/rideUp';
 const FALLBACK_NATIVE_BASE_URL = 'http://[IP_ADDRESS]/rideUp';
 
+const isLoopbackBaseUrl = (value) => {
+  const raw = String(value || '').trim();
+  if (!raw) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(raw);
+    return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+};
+
+const replaceHostnameInUrl = (url, hostname) => {
+  if (!url || !hostname) {
+    return url;
+  }
+
+  try {
+    const parsed = new URL(url);
+    parsed.hostname = hostname;
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return url;
+  }
+};
+
 const resolveBaseUrl = () => {
   if (ENV_BASE_URL) {
+    if (Platform.OS !== 'web' && isLoopbackBaseUrl(ENV_BASE_URL) && EXPO_HOSTNAME && EXPO_HOSTNAME !== 'localhost' && EXPO_HOSTNAME !== '127.0.0.1') {
+      return replaceHostnameInUrl(ENV_BASE_URL, EXPO_HOSTNAME);
+    }
     return ENV_BASE_URL;
   }
 

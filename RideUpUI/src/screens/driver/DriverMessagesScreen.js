@@ -106,6 +106,34 @@ const DriverMessagesScreen = ({ navigation }) => {
     loadThreads();
   }, [loadThreads]);
 
+  useEffect(() => {
+    const ticker = setInterval(() => {
+      loadThreads(true);
+    }, 8000);
+
+    return () => clearInterval(ticker);
+  }, [loadThreads]);
+
+  useEffect(() => {
+    const threadId = chatThread?.id;
+    if (!chatVisible || !threadId) {
+      return undefined;
+    }
+
+    const ticker = setInterval(async () => {
+      try {
+        const messages = await getChatMessages(threadId, 100);
+        setChatMessages(Array.isArray(messages) ? messages.map(normalizeDriverMessage) : []);
+        await markChatThreadRead(threadId).catch(() => { });
+        loadThreads(true);
+      } catch {
+        // Keep modal stable while retrying on next interval.
+      }
+    }, 4000);
+
+    return () => clearInterval(ticker);
+  }, [chatThread?.id, chatVisible, loadThreads]);
+
   useEffect(() => () => {
     stopRealtime();
   }, [stopRealtime]);

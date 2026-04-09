@@ -56,6 +56,7 @@ const API_CACHE_TTL = {
 };
 
 const CHAT_REQUEST_TIMEOUT = 12000;
+const ENABLE_CHAT_THREADS_API = false;
 
 const _apiCache = new Map();
 const DRIVER_TRIPS_CACHE_KEY = 'DRIVER_TRIPS:LIST';
@@ -1415,6 +1416,12 @@ export const getMyChatThreads = async () => {
     updateChatUnreadThreadsCountFromThreads([]);
     return [];
   }
+
+  if (!ENABLE_CHAT_THREADS_API) {
+    updateChatUnreadThreadsCountFromThreads([]);
+    return [];
+  }
+
   return getCached('CHAT_THREADS:ME', API_CACHE_TTL.CHAT_THREADS, async () => {
     const res = await apiClient.get('/chat/threads', {
       timeout: CHAT_REQUEST_TIMEOUT,
@@ -1495,7 +1502,6 @@ export const prefetchDriverBootstrapData = async (options = {}) => {
     getDriverTrips({ force }),
     getDriverStats({ force }),
     getDriverProfile(),
-    getMyChatThreads(),
   ]);
 };
 
