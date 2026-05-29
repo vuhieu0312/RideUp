@@ -40,6 +40,9 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * Xu ly luong chat realtime: thread, tin nhan, doc/chua doc.
+ */
 @Service
 @RequiredArgsConstructor
 @FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
@@ -54,6 +57,9 @@ public class ChatService {
     ChatRealtimePublisher chatRealtimePublisher;
     FileService fileService;
 
+    /**
+     * Mo (hoac tao) thread theo booking cho user hop le.
+     */
     @Transactional
     public ChatThreadResponse openThreadByBooking(String bookingId) {
         if (!StringUtils.hasText(bookingId)) {
@@ -80,6 +86,9 @@ public class ChatService {
         return toThreadResponse(thread, currentUser.getId(), booking);
     }
 
+    /**
+     * Dam bao thread ton tai khi booking da xac nhan.
+     */
     @Transactional
     public void ensureThreadForConfirmedBooking(String bookingId) {
         if (!StringUtils.hasText(bookingId)) {
@@ -104,6 +113,9 @@ public class ChatService {
         }
     }
 
+    /**
+     * Lay danh sach thread cua user (co unread + preview).
+     */
     @Transactional(readOnly = true)
     public List<ChatThreadResponse> getMyThreads() {
         User currentUser = userService.getCurrentUser();
@@ -147,6 +159,9 @@ public class ChatService {
             .collect(Collectors.toList());
     }
 
+    /**
+     * Lay tin nhan theo thread, sap xep cu -> moi.
+     */
     @Transactional(readOnly = true)
     public List<ChatMessageResponse> getMessages(String threadId, Integer limit) {
         User currentUser = userService.getCurrentUser();
@@ -165,6 +180,9 @@ public class ChatService {
                 .collect(Collectors.toList());
     }
 
+    /**
+     * Gui tin nhan (text/anh) va phat realtime qua STOMP.
+     */
     @Transactional
     public ChatMessageResponse sendMessage(String threadId, SendChatMessageRequest request) {
         String content = request != null ? request.getContent() : null;
@@ -236,6 +254,9 @@ public class ChatService {
         return response;
     }
 
+    /**
+     * Reset unread count cho user hien tai.
+     */
     @Transactional
     public ChatThreadResponse markThreadRead(String threadId) {
         User currentUser = userService.getCurrentUser();
@@ -257,6 +278,9 @@ public class ChatService {
         );
     }
 
+    /**
+     * Dong tat ca thread theo trip.
+     */
     @Transactional
     public void closeThreadsByTripId(String tripId, String reason) {
         if (!StringUtils.hasText(tripId)) {
@@ -273,6 +297,9 @@ public class ChatService {
         }
     }
 
+    /**
+     * Dong thread theo booking.
+     */
     @Transactional
     public void closeThreadByBookingId(String bookingId, String reason) {
         if (!StringUtils.hasText(bookingId)) {
@@ -287,6 +314,9 @@ public class ChatService {
                 });
     }
 
+    /**
+     * Tao moi thread tu booking.
+     */
     private ChatThreadDocument createThread(Booking booking) {
         LocalDateTime now = LocalDateTime.now();
         return chatThreadRepository.save(ChatThreadDocument.builder()
@@ -306,6 +336,9 @@ public class ChatService {
                 .build());
     }
 
+    /**
+     * Kiem tra user co quyen tham gia thread.
+     */
     private void validateParticipant(Booking booking, String currentUserId) {
         String customerUserId = booking.getCustomer() != null ? booking.getCustomer().getId() : null;
         String driverUserId = (booking.getTrip() != null && booking.getTrip().getDriver() != null && booking.getTrip().getDriver().getUser() != null)
@@ -317,12 +350,18 @@ public class ChatService {
         }
     }
 
+    /**
+     * Kiem tra dieu kien cho phep chat.
+     */
     private void validateChatAllowed(Booking booking) {
         if (!isChatAllowed(booking)) {
             throw new AppException(ErrorCode.CHAT_NOT_ALLOWED);
         }
     }
 
+    /**
+     * Xac dinh booking/trip co du dieu kien chat.
+     */
     private boolean isChatAllowed(Booking booking) {
         if (booking == null || booking.getTrip() == null) {
             return false;
@@ -340,6 +379,9 @@ public class ChatService {
         return tripStatus != TripStatus.COMPLETED && tripStatus != TripStatus.CANCELLED;
     }
 
+    /**
+     * Lay thread va dam bao user la participant.
+     */
     private ChatThreadDocument getOwnedThread(String threadId, String userId) {
         if (!StringUtils.hasText(threadId)) {
             throw new AppException(ErrorCode.INVALID_KEY);
@@ -356,6 +398,9 @@ public class ChatService {
         return thread;
     }
 
+    /**
+     * Xac dinh vai tro nguoi gui.
+     */
     private Role resolveSenderRole(ChatThreadDocument thread, String userId) {
         if (Objects.equals(thread.getCustomerUserId(), userId)) {
             return Role.CUSTOMER;
@@ -366,6 +411,9 @@ public class ChatService {
         throw new AppException(ErrorCode.CHAT_FORBIDDEN);
     }
 
+    /**
+     * Dong thread va cap nhat ly do.
+     */
     private void closeThread(ChatThreadDocument thread, String reason) {
         LocalDateTime now = LocalDateTime.now();
         thread.setStatus(ChatThreadStatus.CLOSED);
@@ -378,6 +426,9 @@ public class ChatService {
         chatThreadRepository.save(thread);
     }
 
+    /**
+     * Tai thread theo vai tro va trang thai.
+     */
     private List<ChatThreadDocument> loadParticipantThreads(User currentUser, List<ChatThreadStatus> statuses) {
         Set<Role> roles = currentUser.getRoles();
 
@@ -395,6 +446,9 @@ public class ChatService {
         return combined;
     }
 
+    /**
+     * Tinh toan trang thai hieu luc tu booking/trip.
+     */
     private ChatThreadStatus resolveEffectiveThreadStatus(ChatThreadDocument thread, Booking booking) {
         if (thread.getStatus() != ChatThreadStatus.ACTIVE) {
             return thread.getStatus();
@@ -402,6 +456,9 @@ public class ChatService {
         return isChatAllowed(booking) ? ChatThreadStatus.ACTIVE : ChatThreadStatus.CLOSED;
     }
 
+    /**
+     * Map thread sang DTO.
+     */
     private ChatThreadResponse toThreadResponse(ChatThreadDocument thread, String currentUserId, Booking booking) {
         return toThreadResponse(thread, currentUserId, booking, thread.getStatus());
     }
@@ -555,6 +612,9 @@ public class ChatService {
         return StringUtils.hasText(customerName) ? customerName : "Khách hàng RideUp";
     }
 
+    /**
+     * Map message sang DTO.
+     */
     private ChatMessageResponse toMessageResponse(ChatMessageDocument message, String currentUserId) {
         return ChatMessageResponse.builder()
                 .id(message.getId())
@@ -593,6 +653,9 @@ public class ChatService {
         return trimmed.substring(0, 120);
     }
 
+    /**
+     * Chuan hoa URL anh (file token -> URL day du).
+     */
     private String normalizeImageUrl(String imageUrl) {
         String trimmed = imageUrl == null ? "" : imageUrl.trim();
         if (!StringUtils.hasText(trimmed)) {
@@ -606,6 +669,9 @@ public class ChatService {
         return fileService.getFileUrl(trimmed);
     }
 
+    /**
+     * Xac dinh type message (MESSAGE/MEDIA).
+     */
     private ChatMessageType resolveMessageType(boolean hasContent, boolean hasImage, ChatMessageType requestedType) {
         ChatMessageType normalizedRequested = normalizeMessageType(requestedType);
 
@@ -626,6 +692,9 @@ public class ChatService {
         return hasImage ? ChatMessageType.MEDIA : ChatMessageType.MESSAGE;
     }
 
+    /**
+     * Quy doi cac alias ve MESSAGE/MEDIA.
+     */
     private ChatMessageType normalizeMessageType(ChatMessageType type) {
         if (type == null) {
             return null;

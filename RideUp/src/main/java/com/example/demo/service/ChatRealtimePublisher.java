@@ -5,12 +5,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
+/**
+ * Phat tin nhan chat realtime theo thread.
+ */
 @Component
 @RequiredArgsConstructor
 public class ChatRealtimePublisher {
 
     private final SimpMessagingTemplate messagingTemplate;
 
+    /**
+     * Day tin nhan len topic /topic/chat.thread.{threadId}.
+     */
     public void publishThreadMessage(ChatMessageResponse message) {
         if (message == null || message.getThreadId() == null || message.getThreadId().isBlank()) {
             return;

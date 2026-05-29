@@ -9,12 +9,18 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+/**
+ * Phat thong bao realtime theo user.
+ */
 @Component
 @RequiredArgsConstructor
 public class NotificationRealtimePublisher {
 
     private final SimpMessagingTemplate messagingTemplate;
 
+    /**
+     * Tao payload va day len topic /topic/notifications.user.{userId}.
+     */
     public void notifyUser(String targetUserId, String type, String title, String message, String referenceId) {
         if (!StringUtils.hasText(targetUserId) || !StringUtils.hasText(title) || !StringUtils.hasText(message)) {
             return;

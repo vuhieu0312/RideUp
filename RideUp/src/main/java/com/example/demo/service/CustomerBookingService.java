@@ -226,11 +226,13 @@ public class CustomerBookingService {
         trip.setStatus(newAvailable == 0 ? TripStatus.FULL : TripStatus.OPEN);
 
         Booking saved = bookingRepository.save(booking);
+        // Tao thread chat cho booking duoc xac nhan.
         chatService.ensureThreadForConfirmedBooking(saved.getId());
 
         String routeLabel = buildRouteLabel(saved);
         String driverUserId = extractDriverUserId(saved);
         if (StringUtils.hasText(driverUserId)) {
+                // Thong bao realtime cho tai xe ve booking moi.
                 notificationRealtimePublisher.notifyUser(
                                 driverUserId,
                                 "NEW_BOOKING",
@@ -247,6 +249,9 @@ public class CustomerBookingService {
         return toCustomerBookingResponse(saved, paymentUrl);
     }
 
+        /**
+         * Tao lai link VNPAY cho booking chua thanh toan.
+         */
         @Transactional
         public Map<String, String> createVnpayPaymentUrl(String bookingId, String ipAddress) {
                 if (!StringUtils.hasText(bookingId)) {
@@ -269,6 +274,9 @@ public class CustomerBookingService {
                 return result;
         }
 
+        /**
+         * Xu ly callback VNPAY (return/ipn), verify signature va cap nhat payment.
+         */
         @Transactional
         public Map<String, String> handleVnpayGatewayCallback(Map<String, String> params, boolean ipnRequest) {
                 if (params == null || params.isEmpty()) {
@@ -414,12 +422,14 @@ public class CustomerBookingService {
 
                 restoreTripSeatAfterCancellation(trip, booking.getSeatCount());
                 tryAutoRefundVnPay(booking, ipAddress, "Customer cancellation refund " + booking.getId());
+                // Dong thread chat khi booking bi huy.
                 chatService.closeThreadByBookingId(booking.getId(), "Booking was cancelled");
 
                 Booking saved = bookingRepository.save(booking);
 
                 String routeLabel = buildRouteLabel(saved);
                 String customerUserId = saved.getCustomer() != null ? saved.getCustomer().getId() : null;
+                // Thong bao realtime cho khach ve viec huy booking.
                 notificationRealtimePublisher.notifyUser(
                                 customerUserId,
                                 "BOOKING_CANCELLED_BY_CUSTOMER",
@@ -430,6 +440,7 @@ public class CustomerBookingService {
 
                 String driverUserId = extractDriverUserId(saved);
                 if (StringUtils.hasText(driverUserId)) {
+                        // Thong bao realtime cho tai xe ve viec khach huy.
                         notificationRealtimePublisher.notifyUser(
                                         driverUserId,
                                         "BOOKING_CANCELLED_BY_CUSTOMER",
@@ -618,6 +629,9 @@ public class CustomerBookingService {
                 .build();
     }
 
+        /**
+         * Tu dong huy booking VNPAY qua han (UNPAID > 10 phut) va thong bao realtime.
+         */
         @Scheduled(fixedDelayString = "${rideup.booking.vnpay-auto-cancel-fixed-delay-ms:60000}")
         @Transactional
         public void autoCancelExpiredUnpaidVnpayBookings() {
@@ -651,12 +665,14 @@ public class CustomerBookingService {
                         booking.setCompletedAt(null);
 
                         restoreTripSeatAfterCancellation(booking.getTrip(), booking.getSeatCount());
+                        // Dong thread chat khi VNPAY qua han.
                         chatService.closeThreadByBookingId(booking.getId(), "Booking auto-cancelled because VNPAY payment timed out");
 
                         Booking saved = bookingRepository.save(booking);
 
                         String routeLabel = buildRouteLabel(saved);
                         String customerUserId = saved.getCustomer() != null ? saved.getCustomer().getId() : null;
+                        // Thong bao realtime cho khach ve auto-cancel VNPAY.
                         notificationRealtimePublisher.notifyUser(
                                         customerUserId,
                                         "BOOKING_AUTO_CANCELLED_UNPAID",
@@ -667,6 +683,7 @@ public class CustomerBookingService {
 
                         String driverUserId = extractDriverUserId(saved);
                         if (StringUtils.hasText(driverUserId)) {
+                                // Thong bao realtime cho tai xe ve auto-cancel VNPAY.
                                 notificationRealtimePublisher.notifyUser(
                                                 driverUserId,
                                                 "BOOKING_AUTO_CANCELLED_UNPAID",
@@ -678,6 +695,9 @@ public class CustomerBookingService {
                 }
         }
 
+        /**
+         * Tao URL thanh toan VNPAY cho booking cua khach.
+         */
         private String createVnPayPaymentUrlForBooking(Booking booking, String customerId, String ipAddress) {
                 if (booking == null || !StringUtils.hasText(booking.getId())) {
                         throw new AppException(ErrorCode.BOOKING_NOT_FOUND);
@@ -716,6 +736,9 @@ public class CustomerBookingService {
                 return vnPayService.buildPaymentUrl(txnRef, payment.getAmount(), ipAddress, orderInfo);
         }
 
+        /**
+         * Cap nhat trang thai thanh toan VNPAY va thong bao realtime.
+         */
         private void completeVnpayPayment(Booking booking,
                                           boolean success,
                                           String gatewayTransactionId,
@@ -744,10 +767,12 @@ public class CustomerBookingService {
                         if (booking.getConfirmedAt() == null) {
                                 booking.setConfirmedAt(LocalDateTime.now());
                         }
+                        // Mo lai thread chat sau khi thanh toan VNPAY thanh cong.
                         chatService.ensureThreadForConfirmedBooking(booking.getId());
 
                         String routeLabel = buildRouteLabel(booking);
                         String customerUserId = booking.getCustomer() != null ? booking.getCustomer().getId() : null;
+                        // Thong bao realtime cho khach ve thanh toan thanh cong.
                         notificationRealtimePublisher.notifyUser(
                                         customerUserId,
                                         "PAYMENT_SUCCESS",
@@ -758,6 +783,7 @@ public class CustomerBookingService {
 
                         String driverUserId = extractDriverUserId(booking);
                         if (StringUtils.hasText(driverUserId)) {
+                                // Thong bao realtime cho tai xe ve khach da thanh toan.
                                 notificationRealtimePublisher.notifyUser(
                                                 driverUserId,
                                                 "CUSTOMER_PAYMENT_SUCCESS",
@@ -773,6 +799,9 @@ public class CustomerBookingService {
                 bookingRepository.save(booking);
         }
 
+        /**
+         * Thu hoan tien VNPAY khi huy booking.
+         */
         void tryAutoRefundVnPay(Booking booking, String ipAddress, String refundReason) {
                 if (booking == null || booking.getPayment() == null) {
                         return;
@@ -848,6 +877,9 @@ public class CustomerBookingService {
                 throw new AppException(ErrorCode.PAYMENT_REFUND_FAILED);
         }
 
+        /**
+         * Query VNPAY de bo sung thong tin giao dich thieu.
+         */
         private void resolvePaymentMetadataFromVnPay(Booking booking,
                                                      Payment payment,
                                                      String txnRef,
@@ -893,6 +925,9 @@ public class CustomerBookingService {
                 }
         }
 
+        /**
+         * Parse thoi gian thanh toan VNPAY (yyyyMMddHHmmss).
+         */
         private LocalDateTime parseGatewayPayDate(String gatewayPayDate) {
                 if (!StringUtils.hasText(gatewayPayDate)) {
                         return null;

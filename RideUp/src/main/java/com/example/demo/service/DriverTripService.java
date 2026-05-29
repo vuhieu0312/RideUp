@@ -192,6 +192,7 @@ public class DriverTripService {
 
         Trip saved = tripRepository.save(newTrip);
         String driverUserId = driverProfile.getUser() != null ? driverProfile.getUser().getId() : null;
+        // Thong bao realtime cho tai xe ve viec tao chuyen.
         notificationRealtimePublisher.notifyUser(
             driverUserId,
             "DRIVER_TRIP_CREATED",
@@ -226,9 +227,11 @@ public class DriverTripService {
         markBookingsCancelledByDriver(trip, reason, ipAddress);
 
         Trip saved = tripRepository.save(trip);
+        // Dong thread chat khi tai xe huy chuyen.
         chatService.closeThreadsByTripId(saved.getId(), "Trip was cancelled by driver");
 
         String driverUserId = driverProfile.getUser() != null ? driverProfile.getUser().getId() : null;
+        // Thong bao realtime cho tai xe ve viec huy chuyen.
         notificationRealtimePublisher.notifyUser(
             driverUserId,
             "DRIVER_TRIP_CANCELLED",
@@ -237,6 +240,7 @@ public class DriverTripService {
             saved.getId()
         );
         for (String customerUserId : collectAffectedCustomerUserIds(saved)) {
+            // Thong bao realtime cho khach khi tai xe huy chuyen.
             notificationRealtimePublisher.notifyUser(
                 customerUserId,
                 "TRIP_CANCELLED_BY_DRIVER",
@@ -309,9 +313,11 @@ public class DriverTripService {
         markBookingsCompleted(trip, now);
 
         Trip saved = tripRepository.save(trip);
+        // Dong thread chat khi chuyen ket thuc.
         chatService.closeThreadsByTripId(saved.getId(), "Trip has been completed");
 
         String driverUserId = driverProfile.getUser() != null ? driverProfile.getUser().getId() : null;
+        // Thong bao realtime cho tai xe khi hoan thanh chuyen.
         notificationRealtimePublisher.notifyUser(
             driverUserId,
             "DRIVER_TRIP_COMPLETED",
@@ -320,6 +326,7 @@ public class DriverTripService {
             saved.getId()
         );
         for (String customerUserId : collectAffectedCustomerUserIds(saved)) {
+            // Thong bao realtime cho khach khi chuyen ket thuc.
             notificationRealtimePublisher.notifyUser(
                 customerUserId,
                 "TRIP_COMPLETED",
@@ -361,7 +368,7 @@ public class DriverTripService {
 
         tripRepository.save(trip);
 
-        // Notify the customer that their cash payment has been confirmed
+        // Thong bao realtime cho khach ve viec xac nhan thanh toan tien mat.
         User customer = booking.getCustomer();
         if (customer != null && StringUtils.hasText(customer.getId())) {
             notificationRealtimePublisher.notifyUser(

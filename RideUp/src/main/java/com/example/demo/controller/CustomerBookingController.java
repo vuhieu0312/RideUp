@@ -68,6 +68,9 @@ public class CustomerBookingController {
         return customerBookingService.createBooking(request, getClientIp(httpServletRequest));
     }
 
+    /**
+     * Tao lai link thanh toan VNPAY cho booking.
+     */
     @PostMapping("/customer/bookings/{bookingId}/payment/vnpay-url")
     @PreAuthorize("isAuthenticated()")
     public Map<String, String> createVnpayPaymentUrl(@PathVariable String bookingId,
@@ -97,6 +100,9 @@ public class CustomerBookingController {
         return customerBookingService.createBookingReview(bookingId, request);
     }
 
+    /**
+     * Callback return URL tu VNPAY (tra ve HTML thong bao).
+     */
     @GetMapping("/payments/vnpay/return")
     public ResponseEntity<String> vnpayReturnCallback(@RequestParam Map<String, String> params) {
         Map<String, String> result = customerBookingService.handleVnpayGatewayCallback(params, false);
@@ -224,11 +230,17 @@ public class CustomerBookingController {
                 .body(html);
     }
 
+    /**
+     * Callback IPN tu VNPAY (server-to-server).
+     */
     @GetMapping("/payments/vnpay/ipn")
     public Map<String, String> vnpayIpnCallback(@RequestParam Map<String, String> params) {
         return customerBookingService.handleVnpayGatewayCallback(params, true);
     }
 
+    /**
+     * Trang HTML don gian de dieu huong sau thanh toan.
+     */
     @GetMapping("/payments/vnpay/home")
     public ResponseEntity<String> vnpayHomePage() {
         String html = """

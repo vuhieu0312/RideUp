@@ -20,6 +20,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * API chat realtime (thread, tin nhan, doc/chua doc).
+ */
 @RestController
 @RequestMapping("/chat")
 @RequiredArgsConstructor
@@ -28,7 +31,10 @@ public class ChatController {
 
     ChatService chatService;
 
-    @PostMapping("/threads/open")
+        /**
+         * Mo (hoac tao) thread theo booking.
+         */
+        @PostMapping("/threads/open")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<ChatThreadResponse> openThread(@RequestBody OpenChatThreadRequest request) {
         return ApiResponse.<ChatThreadResponse>builder()
@@ -37,7 +43,10 @@ public class ChatController {
                 .build();
     }
 
-    @GetMapping("/threads")
+        /**
+         * Lay danh sach thread cua user.
+         */
+        @GetMapping("/threads")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<List<ChatThreadResponse>> getMyThreads() {
         List<ChatThreadResponse> data = chatService.getMyThreads();
@@ -47,7 +56,10 @@ public class ChatController {
                 .build();
     }
 
-    @GetMapping("/threads/{threadId}/messages")
+        /**
+         * Lay tin nhan trong thread.
+         */
+        @GetMapping("/threads/{threadId}/messages")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<List<ChatMessageResponse>> getMessages(
             @PathVariable String threadId,
@@ -60,7 +72,10 @@ public class ChatController {
                 .build();
     }
 
-    @PostMapping("/threads/{threadId}/messages")
+        /**
+         * Gui tin nhan text/anh trong thread.
+         */
+        @PostMapping("/threads/{threadId}/messages")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<ChatMessageResponse> sendMessage(
             @PathVariable String threadId,
@@ -72,7 +87,10 @@ public class ChatController {
                 .build();
     }
 
-    @PostMapping("/threads/{threadId}/read")
+        /**
+         * Danh dau thread da doc.
+         */
+        @PostMapping("/threads/{threadId}/read")
     @PreAuthorize("isAuthenticated()")
     public ApiResponse<ChatThreadResponse> markRead(@PathVariable String threadId) {
         return ApiResponse.<ChatThreadResponse>builder()
